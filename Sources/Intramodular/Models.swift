@@ -154,7 +154,7 @@ public struct Timetable: Codable, Hashable, Sendable {
         case groups = "Groups"
     }
 
-    public enum Kind: Identifiable, Equatable, Hashable {
+    public enum Kind: Identifiable, Equatable, Hashable, Sendable {
         case current(offset: Int = 0), permanent
 
         public var id: String {
@@ -550,6 +550,7 @@ public struct CommonAttachment: Codable, Equatable, Identifiable, Hashable, Send
         case size = "Size"
     }
 
+    @MainActor
     public var url: URL {
         get async {
             let encodedId = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!

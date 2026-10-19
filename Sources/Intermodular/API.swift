@@ -21,8 +21,9 @@ private let urlSession: URLSession = {
     return URLSession(configuration: config)
 }()
 
+@MainActor
 @Observable
-public final class API: @unchecked Sendable {
+public final class API {
     public static let shared = API()
     
     public var token: String!
@@ -74,7 +75,7 @@ public final class API: @unchecked Sendable {
         return url
     }
 
-    public func fetch<Response: Decodable & Sendable>(path: String, query: String? = nil, customize: ((inout URLRequest) throws -> Void)? = nil, retry: Int = 0) async throws -> Response {
+    public func fetch<Response: Decodable & Sendable>(path: String, query: String? = nil, customize: (@Sendable (inout URLRequest) throws -> Void)? = nil, retry: Int = 0) async throws -> Response {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
 #if !BUILDING_FOR_APP_EXTENSION
@@ -105,13 +106,13 @@ public final class API: @unchecked Sendable {
 
     // MARK: Preloading
 
-    public func prefetch(path: String, query: String? = nil, customize: ((inout URLRequest) -> Void)? = nil) async throws {
+    public func prefetch(path: String, query: String? = nil, customize: (@Sendable (inout URLRequest) -> Void)? = nil) async throws {
         var request = try await makeAuthenticatedRequest(path: path, query: query)
         customize?(&request)
         try await prefetch(request: request)
     }
 
-    public func prefetch(url: URL, customize: ((inout URLRequest) -> Void)? = nil) async throws {
+    public func prefetch(url: URL, customize: (@Sendable (inout URLRequest) -> Void)? = nil) async throws {
         var request = URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData)
         customize?(&request)
         try await prefetch(request: request)

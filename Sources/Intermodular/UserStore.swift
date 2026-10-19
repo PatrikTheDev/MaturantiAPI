@@ -5,14 +5,14 @@
 //  Created by Patrik Svoboda on 04.12.2021.
 //
 
-import Combine
 import Foundation
-@preconcurrency import KeychainAccess
+import KeychainAccess
 import OSLog
 import SwiftData
 import SwiftUI
 
-let keychain = Keychain(service: "com.patrikthedev.Maturanti.API", accessGroup: "3VTN34JZNX.com.patrikthedev.iOS.Maturanti")
+@MainActor
+private let keychain = Keychain(service: "com.patrikthedev.Maturanti.API", accessGroup: "3VTN34JZNX.com.patrikthedev.iOS.Maturanti")
     .synchronizable(true)
     .accessibility(.afterFirstUnlock)
 
@@ -20,7 +20,9 @@ extension Logger {
     static let userStore = Logger(subsystem: "com.patrikthedev.Maturanti", category: "UserStore")
 }
 
-public final class UserStore: ObservableObject, @unchecked Sendable {
+@MainActor
+@Observable
+public final class UserStore {
     /// injected to the view hierarchy in MaturantiApp
     public let container: ModelContainer
 
@@ -30,15 +32,13 @@ public final class UserStore: ObservableObject, @unchecked Sendable {
 
     public var currentUser: User? {
         get async {
-            if let _currentUser { return _currentUser }
+            if let selectedUser { return selectedUser }
             return await getCurrentUser()
         }
     }
 
-    /// Semi private, I don't want to expose it but I have no choice
-    @Published public var _currentUser: User?
+    public private(set) var selectedUser: User?
 
-    @MainActor
     public func register(user: User) async throws {
         do {
             try await API.shared.login(username: user.username, password: user.getPassword(), host: user.school.schoolUrl)
@@ -53,17 +53,15 @@ public final class UserStore: ObservableObject, @unchecked Sendable {
         try context.save()
     }
 
-    @MainActor
     public func setCurrentUser(_ user: User) {
         UserDefaults.appSuite.set(user.id.uuidString, forKey: "currentUser")
         if user.getPassword() == nil, let pass = getPassword(for: user) {
             user.setPassword(pass)
         }
-        _currentUser = user
+        selectedUser = user
         API.shared.token = nil
     }
 
-    @MainActor
     public func removeUser(_ user: User) async throws {
         let context = container.mainContext
         context.delete(user)
@@ -79,7 +77,6 @@ public final class UserStore: ObservableObject, @unchecked Sendable {
 
     // MARK: - Internals
 
-    @MainActor
     private func getCurrentUser() async -> User? {
         try? await migrateOldUsers()
         let id = UserDefaults.appSuite.string(forKey: "currentUser")
@@ -101,7 +98,6 @@ public final class UserStore: ObservableObject, @unchecked Sendable {
         return newUser
     }
 
-    @MainActor
     private func fetchFirstUser() async throws -> User? {
         let context = container.mainContext
         let allDescriptor = FetchDescriptor<User>(predicate: #Predicate { _ in true })
@@ -115,7 +111,6 @@ public final class UserStore: ObservableObject, @unchecked Sendable {
         return newUser
     }
 
-    @MainActor
     private func getUsers() async throws -> [User] {
         let descriptor = FetchDescriptor<User>(predicate: #Predicate { _ in true })
         let context = container.mainContext
@@ -133,7 +128,6 @@ public final class UserStore: ObservableObject, @unchecked Sendable {
     }
 
     /// Semi private, gets called here and in the API, though that may be redundant. Introduced in 1.2, will be removed in 2.2
-    @MainActor
     func migrateOldUsers() async throws {
         guard let data = UserDefaults.appSuite.data(forKey: "users") else { return }
         guard let users = try? JSONDecoder().decode([OldUser].self, from: data) else {
@@ -155,7 +149,7 @@ public final class UserStore: ObservableObject, @unchecked Sendable {
 }
 
 @Model
-public class User: Identifiable, @unchecked Sendable {
+public class User: Identifiable {
     @Attribute(.unique) public var id: UUID
     public var name: String
     public var username: String
@@ -192,6 +186,7 @@ public class User: Identifiable, @unchecked Sendable {
         self.setPassword(oldUser.password)
     }
 
+    @MainActor
     public static let `default` = User(
         id: UUID(),
         name: "Default user",

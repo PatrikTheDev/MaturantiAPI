@@ -16,7 +16,7 @@ public extension Endpoint {
     }
 
     @inline(__always)
-    static func fetch<Response: Decodable & Sendable>(path: String, query: String? = nil, customize: ((inout URLRequest) throws -> Void)? = nil) async throws -> Response {
+    static func fetch<Response: Decodable & Sendable>(path: String, query: String? = nil, customize: (@Sendable (inout URLRequest) throws -> Void)? = nil) async throws -> Response {
         try await API.shared.fetch(path: path, query: query, customize: customize)
     }
 }
